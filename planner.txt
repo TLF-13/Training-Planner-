@@ -1,0 +1,241 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import json
+import os
+from datetime import datetime
+
+class TrainingPlanner:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Training Planner")
+        self.root.geometry("750x550")
+        
+        # Хранилище тренировок
+        self.trainings = []
+        self.filename = "trainings.json"
+        
+        # Загрузка данных
+        self.load_data()
+        
+        # Создание интерфейса
+        self.create_widgets()
+        
+        # Обновление таблицы
+        self.update_table()
+    
+    def create_widgets(self):
+        # Рамка для ввода
+        input_frame = tk.LabelFrame(self.root, text="Новая тренировка", padx=10, pady=10)
+        input_frame.pack(pady=10, padx=10, fill="x")
+        
+        # Поля ввода
+        tk.Label(input_frame, text="Дата (ГГГГ-ММ-ДД):").grid(row=0, column=0, sticky="w", pady=5)
+        self.date_entry = tk.Entry(input_frame, width=20)
+        self.date_entry.grid(row=0, column=1, pady=5, padx=5)
+        self.date_entry.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        
+        tk.Label(input_frame, text="Тип тренировки:").grid(row=1, column=0, sticky="w", pady=5)
+        self.type_entry = tk.Entry(input_frame, width=20)
+        self.type_entry.grid(row=1, column=1, pady=5, padx=5)
+        
+        tk.Label(input_frame, text="Длительность (мин):").grid(row=2, column=0, sticky="w", pady=5)
+        self.duration_entry = tk.Entry(input_frame, width=20)
+        self.duration_entry.grid(row=2, column=1, pady=5, padx=5)
+        
+        # Кнопка добавления
+        self.add_btn = tk.Button(input_frame, text="Добавить тренировку", command=self.add_training,
+                                bg="lightgreen", font=("Arial", 10, "bold"))
+        self.add_btn.grid(row=3, column=0, columnspan=2, pady=10)
+        
+        # Рамка для фильтрации
+        filter_frame = tk.LabelFrame(self.root, text="Фильтрация", padx=10, pady=10)
+        filter_frame.pack(pady=10, padx=10, fill="x")
+        
+        tk.Label(filter_frame, text="Тип тренировки:").grid(row=0, column=0, sticky="w", pady=5)
+        self.filter_type = tk.Entry(filter_frame, width=15)
+        self.filter_type.grid(row=0, column=1, pady=5, padx=5)
+        
+        tk.Label(filter_frame, text="Дата от (ГГГГ-ММ-ДД):").grid(row=1, column=0, sticky="w", pady=5)
+        self.filter_date = tk.Entry(filter_frame, width=15)
+        self.filter_date.grid(row=1, column=1, pady=5, padx=5)
+        
+        # Кнопки фильтрации
+        btn_frame = tk.Frame(filter_frame)
+        btn_frame.grid(row=2, column=0, columnspan=2, pady=10)
+        
+        self.filter_btn = tk.Button(btn_frame, text="Применить фильтр", command=self.apply_filter,
+                                   bg="lightblue")
+        self.filter_btn.pack(side="left", padx=5)
+        
+        self.reset_btn = tk.Button(btn_frame, text="Сбросить", command=self.reset_filter,
+                                  bg="lightgray")
+        self.reset_btn.pack(side="left", padx=5)
+        
+        # Таблица с тренировками
+        table_frame = tk.LabelFrame(self.root, text="Список тренировок", padx=10, pady=10)
+        table_frame.pack(pady=10, padx=10, fill="both", expand=True)
+        
+        # Создание таблицы
+        columns = ("Дата", "Тип тренировки", "Длительность (мин)")
+        self.tree = ttk.Treeview(table_frame, columns=columns, show="headings", height=12)
+        
+        for col in columns:
+            self.tree.heading(col, text=col)
+            self.tree.column(col, width=200)
+        
+        # Скроллбар
+        scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        
+        self.tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
+        # Кнопки управления
+        control_frame = tk.Frame(self.root)
+        control_frame.pack(pady=10)
+        
+        self.delete_btn = tk.Button(control_frame, text="Удалить выбранную", command=self.delete_training,
+                                   bg="lightcoral")
+        self.delete_btn.pack(side="left", padx=5)
+        
+        self.save_btn = tk.Button(control_frame, text="Сохранить в JSON", command=self.save_data,
+                                 bg="lightyellow")
+        self.save_btn.pack(side="left", padx=5)
+    
+    def add_training(self):
+        # Получение данных
+        date = self.date_entry.get().strip()
+        training_type = self.type_entry.get().strip()
+        duration = self.duration_entry.get().strip()
+        
+        # Проверка на пустые поля
+        if not date or not training_type or not duration:
+            messagebox.showerror("Ошибка", "Заполните все поля!")
+            return
+        
+        # Проверка формата даты
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            messagebox.showerror("Ошибка", "Неверный формат даты! Используйте ГГГГ-ММ-ДД")
+            return
+        
+        # Проверка длительности
+        try:
+            duration = float(duration)
+            if duration <= 0:
+                messagebox.showerror("Ошибка", "Длительность должна быть положительным числом!")
+                return
+        except ValueError:
+            messagebox.showerror("Ошибка", "Длительность должна быть числом!")
+            return
+        
+        # Добавление тренировки
+        training = {
+            "date": date,
+            "type": training_type,
+            "duration": duration
+        }
+        
+        self.trainings.append(training)
+        
+        # Очистка полей
+        self.type_entry.delete(0, tk.END)
+        self.duration_entry.delete(0, tk.END)
+        
+        # Обновление
+        self.update_table()
+        messagebox.showinfo("Успех", f"Тренировка добавлена!")
+    
+    def update_table(self, filtered_data=None):
+        # Очистка таблицы
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        
+        # Данные для отображения
+        data = filtered_data if filtered_data is not None else self.trainings
+        
+        # Заполнение таблицы
+        for training in data:
+            self.tree.insert("", "end", values=(training["date"], training["type"], f"{training['duration']} мин"))
+    
+    def apply_filter(self):
+        filter_type = self.filter_type.get().strip().lower()
+        filter_date = self.filter_date.get().strip()
+        
+        filtered = self.trainings.copy()
+        
+        # Фильтр по типу
+        if filter_type:
+            filtered = [t for t in filtered if filter_type in t["type"].lower()]
+        
+        # Фильтр по дате
+        if filter_date:
+            try:
+                datetime.strptime(filter_date, "%Y-%m-%d")
+                filtered = [t for t in filtered if t["date"] >= filter_date]
+            except ValueError:
+                messagebox.showerror("Ошибка", "Неверный формат даты в фильтре!")
+                return
+        
+        self.update_table(filtered)
+        messagebox.showinfo("Фильтр", f"Найдено тренировок: {len(filtered)}")
+    
+    def reset_filter(self):
+        self.filter_type.delete(0, tk.END)
+        self.filter_date.delete(0, tk.END)
+        self.update_table()
+        messagebox.showinfo("Фильтр", "Фильтр сброшен")
+    
+    def delete_training(self):
+        selected = self.tree.selection()
+        
+        if not selected:
+            messagebox.showerror("Ошибка", "Выберите тренировку для удаления!")
+            return
+        
+        # Получение текущих данных в таблице
+        current_data = []
+        for item in self.tree.get_children():
+            values = self.tree.item(item)["values"]
+            current_data.append({
+                "date": values[0],
+                "type": values[1],
+                "duration": float(values[2].split()[0])
+            })
+        
+        # Нахождение и удаление из основного списка
+        selected_index = self.tree.index(selected[0])
+        selected_training = current_data[selected_index]
+        
+        for i, t in enumerate(self.trainings):
+            if (t["date"] == selected_training["date"] and 
+                t["type"] == selected_training["type"] and 
+                t["duration"] == selected_training["duration"]):
+                del self.trainings[i]
+                break
+        
+        self.update_table()
+        messagebox.showinfo("Успех", "Тренировка удалена!")
+    
+    def save_data(self):
+        try:
+            with open(self.filename, "w", encoding="utf-8") as f:
+                json.dump(self.trainings, f, ensure_ascii=False, indent=4)
+            messagebox.showinfo("Успех", f"Данные сохранены в {self.filename}")
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Ошибка сохранения: {e}")
+    
+    def load_data(self):
+        if os.path.exists(self.filename):
+            try:
+                with open(self.filename, "r", encoding="utf-8") as f:
+                    self.trainings = json.load(f)
+            except:
+                self.trainings = []
+
+# Запуск приложения
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = TrainingPlanner(root)
+    root.mainloop()
